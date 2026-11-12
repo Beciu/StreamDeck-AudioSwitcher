@@ -48,6 +48,12 @@ If 'fuzzy matching' is required - or not functioning properly for you - ask your
 
 # License
 
-This project is [MIT-licensed](LICENSE), except for the image files.
+This project is [MIT-licensed](LICENSE), except for the icons.
 
-The image files are proprietary, and may not be re-used or modified.
+The icons in `sdPlugin/` are generated from [Font Awesome Free](https://fontawesome.com) 6.5.2 icons (`headphones-simple`, `display`, `volume-high`, `sliders`) by Fonticons, Inc., licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) - see [art/fontawesome/LICENSE.txt](art/fontawesome/LICENSE.txt). They were recolored and composed onto key backgrounds by [art/build_icons.py](art/build_icons.py):
+
+```
+python -I art/build_icons.py "C:\Program Files\Google\Chrome\Application\chrome.exe" sdPlugin
+```
+
+The icons in the property inspector (`sdPlugin/propertyinspector/css`) come from Elgato's property inspector template.
