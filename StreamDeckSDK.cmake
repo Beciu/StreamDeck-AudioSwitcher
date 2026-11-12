@@ -4,6 +4,8 @@ FetchContent_Declare(
   StreamDeckSDK
   GIT_REPOSITORY https://github.com/fredemmott/StreamDeck-CPPSDK
   GIT_TAG 2652cbddee10bea56f19484ddd074c26e9f179de
+  # The SDK has no submodules; skipping the step avoids needing a POSIX shell
+  GIT_SUBMODULES ""
   DOWNLOAD_EXTRACT_TIMESTAMP ON
 )
 

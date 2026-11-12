@@ -60,4 +60,4 @@ set_default_install_dir_to_streamdeck_plugin_dir()
 add_subdirectory(Sources)
 add_subdirectory(sdPlugin)
 
-install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_PREFIX})
+install(FILES LICENSE DESTINATION .)
