@@ -5,6 +5,7 @@ set(
   audio_json.cpp
   AudioSwitcherStreamDeckPlugin.cpp
   ButtonSettings.cpp
+  DeviceMatching.cpp
   main.cpp
 )
 

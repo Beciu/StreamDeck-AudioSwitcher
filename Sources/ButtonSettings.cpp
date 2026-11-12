@@ -6,11 +6,7 @@
 
 #include "ButtonSettings.h"
 
-#include <StreamDeckSDK/ESDLogger.h>
-
 #include "audio_json.h"
-
-#include <regex>
 
 NLOHMANN_JSON_SERIALIZE_ENUM(
   DeviceMatchStrategy,
@@ -18,6 +14,21 @@ NLOHMANN_JSON_SERIALIZE_ENUM(
     {DeviceMatchStrategy::ID, "ID"},
     {DeviceMatchStrategy::Fuzzy, "Fuzzy"},
   });
+
+namespace {
+
+// Settings from old versions store the device as a bare ID string
+AudioDeviceInfo DeviceFromJson(const nlohmann::json& j) {
+  if (j.is_string()) {
+    return {.id = j.get<std::string>()};
+  }
+  if (j.is_object()) {
+    return j.get<AudioDeviceInfo>();
+  }
+  return {};
+}
+
+}// namespace
 
 void from_json(const nlohmann::json& j, ButtonSettings& bs) {
   if (!j.contains("direction")) {
@@ -31,21 +42,11 @@ void from_json(const nlohmann::json& j, ButtonSettings& bs) {
   }
 
   if (j.contains("primary")) {
-    const auto& primary = j.at("primary");
-    if (primary.is_string()) {
-      bs.primaryDevice.id = primary;
-    } else {
-      bs.primaryDevice = primary;
-    }
+    bs.primaryDevice = DeviceFromJson(j.at("primary"));
   }
 
   if (j.contains("secondary")) {
-    const auto& secondary = j.at("secondary");
-    if (secondary.is_string()) {
-      bs.secondaryDevice.id = secondary;
-    } else {
-      bs.secondaryDevice = secondary;
-    }
+    bs.secondaryDevice = DeviceFromJson(j.at("secondary"));
   }
 
   if (j.contains("matchStrategy")) {
@@ -61,64 +62,4 @@ void to_json(nlohmann::json& j, const ButtonSettings& bs) {
     {"secondary", bs.secondaryDevice},
     {"matchStrategy", bs.matchStrategy},
   };
-}
-
-namespace {
-
-std::string FuzzifyInterface(const std::string& name) {
-  // Windows likes to replace "Foo" with "2- Foo"
-  const std::regex pattern {"^([0-9]+- )?(.+)$"};
-  std::smatch captures;
-  if (!std::regex_match(name, captures, pattern)) {
-    return name;
-  } 
-  return captures[2];
-}
-
-std::string GetVolatileID(
-  const AudioDeviceInfo& device,
-  DeviceMatchStrategy strategy) {
-  if (device.id.empty()) {
-    return {};
-  }
-
-  if (strategy == DeviceMatchStrategy::ID) {
-    return device.id;
-  }
-
-  if (GetAudioDeviceState(device.id) == AudioDeviceState::CONNECTED) {
-    return device.id;
-  }
-
-  const auto fuzzyInterface = FuzzifyInterface(device.interfaceName);
-  ESDDebug("Looking for a fuzzy match: {} -> {}", device.interfaceName, fuzzyInterface);
-
-  for (const auto& [otherID, other] : GetAudioDeviceList(device.direction)) {
-    if (other.state != AudioDeviceState::CONNECTED) {
-      continue;
-    }
-    const auto otherFuzzyInterface = FuzzifyInterface(other.interfaceName);
-    ESDDebug("Trying {} -> {}", other.interfaceName, otherFuzzyInterface);
-    if (
-      fuzzyInterface == otherFuzzyInterface
-      && device.endpointName == other.endpointName) {
-      ESDDebug(
-        "Fuzzy device match for {}/{}",
-        device.interfaceName,
-        device.endpointName);
-      return otherID;
-    }
-  }
-  ESDDebug(
-    "Failed fuzzy match for {}/{}", device.interfaceName, device.endpointName);
-  return device.id;
-}
-}// namespace
-
-std::string ButtonSettings::VolatilePrimaryID() const {
-  return GetVolatileID(primaryDevice, matchStrategy);
-}
-
-std::string ButtonSettings::VolatileSecondaryID() const {
-  return GetVolatileID(secondaryDevice, matchStrategy);
 }

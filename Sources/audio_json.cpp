@@ -53,17 +53,21 @@ void to_json(nlohmann::json& j, const AudioDeviceInfo& device) {
     {"displayName", device.displayName},
     {"direction", device.direction},
     {"state", device.state},
+    {"containerID", device.containerID},
   };
 }
 
+// Tolerates missing keys: settings may come from older plugin versions or a
+// partially-filled property inspector, and a throw here kills the plugin.
 void from_json(const nlohmann::json& j, AudioDeviceInfo& device) {
   device = {
-    .id = j.at("id"),
-    .interfaceName = j.at("interfaceName"),
-    .endpointName = j.at("endpointName"),
-    .displayName = j.at("displayName"),
-    .direction = j.at("direction"),
-    .state = j.at("state"),
+    .id = j.value("id", std::string {}),
+    .interfaceName = j.value("interfaceName", std::string {}),
+    .endpointName = j.value("endpointName", std::string {}),
+    .displayName = j.value("displayName", std::string {}),
+    .direction = j.value("direction", AudioDeviceDirection::OUTPUT),
+    .state = j.value("state", AudioDeviceState::DEVICE_NOT_PRESENT),
+    .containerID = j.value("containerID", std::string {}),
   };
 }
 

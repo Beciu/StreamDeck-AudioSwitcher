@@ -86,6 +86,11 @@
       if (payload['event'] !== "getDeviceList") {
         return;
       }
+      // The plugin may have moved the device to a new endpoint ID since this
+      // inspector was opened; prefer its up-to-date settings.
+      if (payload['settings']) {
+        settings = payload['settings'];
+      }
 
       const isInput = settings.direction == "input";
       document.getElementById('input').checked = isInput;
@@ -240,10 +245,23 @@
       const devices = isInput ? inputDevices : outputDevices;
       const primaryId = document.getElementById('primaryDevice').value;
       const secondaryId = document.getElementById('secondaryDevice').value;
-      settings.primary = devices[primaryId];
-      settings.primaryLabel = document.querySelector(`#primaryDevice option[value="${primaryId}"]`).label;
-      settings.secondary = devices[secondaryId];
-      settings.secondaryLabel = document.querySelector(`#secondaryDevice option[value="${secondaryId}"]`).label;
+      // A saved device that Windows no longer lists is not in `devices`; keep
+      // the saved details instead of wiping them on every inspector open.
+      const deviceOrSaved = (id, saved) => {
+        if (devices[id]) {
+          return devices[id];
+        }
+        const savedId = (typeof saved == 'object' && saved) ? saved.id : saved;
+        return (id && id === savedId) ? saved : undefined;
+      };
+      const labelFor = (selector, id) => {
+        const option = document.querySelector(`${selector} option[value="${id}"]`);
+        return option ? option.label : undefined;
+      };
+      settings.primary = deviceOrSaved(primaryId, settings.primary);
+      settings.primaryLabel = labelFor('#primaryDevice', primaryId);
+      settings.secondary = deviceOrSaved(secondaryId, settings.secondary);
+      settings.secondaryLabel = labelFor('#secondaryDevice', secondaryId);
       settings.direction = isInput ? 'input' : 'output';
       settings.role = document.getElementById('defaultRole').checked ? 'default' : 'communication';
       settings.matchStrategy = document.getElementById('matchStrategy').value;

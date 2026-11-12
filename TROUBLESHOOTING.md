@@ -9,13 +9,19 @@
 5. Try removing the action/icon and re-adding it.
 6. Try uninstalling and re-installing the plugin. If this fixes the issue, check your anti-virus/anti-malware software again.
 
+## Why devices get "lost" after a reboot
+
+Windows identifies audio devices by endpoint IDs, and creates a new endpoint ID whenever the same device shows up on a different port. This is common with HDMI/DisplayPort monitor audio: the GPU exposes one audio "pin" per video output, and which pin a monitor is assigned to can change after a reboot, waking from sleep, or a driver update. The old endpoint stays around as "not present".
+
+Since 3.3, the plugin also remembers the Windows *container ID* of each device, which is stable per physical device. When the saved endpoint is not connected, the plugin looks for a connected endpoint of the same physical device (same container ID and names), switches to it, and updates the button's saved settings. This works in both matching modes, and also tells apart identical devices, such as two monitors of the same model. The button's state also refreshes when devices are added or removed, or the system wakes from sleep.
+
+## Device matching modes
+
+- **Exact**: use the saved device, or a different endpoint of the same physical device.
+- **Fuzzy**: as above; if that fails, also accept any connected device with the same name. A name match is not saved, as it could be a different device of the same model.
+
 ## Devices are listed multiple times in the properties page
 
-The plugin will remember the exact Windows/MacOS device that it was configured with, and this will always appear in the list. The same physical device may sometimes be considered a different device by Windows/MacOS, e.g. if plugged into a different USB port. In this case, the list will show both the original Windows/MacOS device (even if not currently present), and all currently present devices, which may appear twice.
+The same physical device may be considered a different device by Windows/MacOS, e.g. if plugged into a different USB port. The list shows all currently present devices, and the configured device even if it is not currently present.
 
-This is expected even if fuzzy matching is enabled; if fuzzy matching is enabled, the plugin will first attempt to match the original device exactly, and only resort to fuzzy matching if that fails.
-
-## The plugin doesn't work when I plug/unplug the device or reboot
-
-Try enabling fuzzy matching - this will match by name instead. On Windows, this will still require USB sound cards to
-be plugged in the same port they were originally plugged into.
+Separate devices of the same model, such as two identical monitors, are also listed with the same name.

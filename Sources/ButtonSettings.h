@@ -9,12 +9,9 @@
 
 #include <nlohmann/json.hpp>
 
-using namespace FredEmmott::Audio;
+#include "DeviceMatching.h"
 
-enum class DeviceMatchStrategy {
-  ID,
-  Fuzzy,
-};
+using namespace FredEmmott::Audio;
 
 struct ButtonSettings {
   AudioDeviceDirection direction = AudioDeviceDirection::INPUT;
@@ -22,10 +19,6 @@ struct ButtonSettings {
   AudioDeviceInfo primaryDevice;
   AudioDeviceInfo secondaryDevice;
   DeviceMatchStrategy matchStrategy = DeviceMatchStrategy::ID;
-
-  // Changes if there's a fuzzy match
-  std::string VolatilePrimaryID() const;
-  std::string VolatileSecondaryID() const;
 };
 
 void from_json(const nlohmann::json&, ButtonSettings&);
