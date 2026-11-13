@@ -15,6 +15,27 @@ NLOHMANN_JSON_SERIALIZE_ENUM(
     {DeviceMatchStrategy::Fuzzy, "Fuzzy"},
   });
 
+// The first entry is the fallback for unknown values
+NLOHMANN_JSON_SERIALIZE_ENUM(
+  ButtonRole,
+  {
+    {ButtonRole::DEFAULT, "default"},
+    {ButtonRole::COMMUNICATION, "communication"},
+    {ButtonRole::ALL, "all"},
+  });
+
+std::vector<AudioDeviceRole> AudioDeviceRoles(ButtonRole role) {
+  switch (role) {
+    case ButtonRole::COMMUNICATION:
+      return {AudioDeviceRole::COMMUNICATION};
+    case ButtonRole::ALL:
+      return {AudioDeviceRole::DEFAULT, AudioDeviceRole::COMMUNICATION};
+    case ButtonRole::DEFAULT:
+    default:
+      return {AudioDeviceRole::DEFAULT};
+  }
+}
+
 namespace {
 
 // Settings from old versions store the device as a bare ID string

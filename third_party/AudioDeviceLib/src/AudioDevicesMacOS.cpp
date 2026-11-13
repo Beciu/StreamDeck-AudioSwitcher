@@ -203,6 +203,10 @@ void SetDefaultAudioDeviceID(
     kAudioObjectSystemObject, &prop, 0, NULL, sizeof(native_id), &native_id);
 }
 
+result<float> GetAudioDevicePeak(const std::string&) {
+  return {unexpect, Error::OPERATION_UNSUPPORTED};
+}
+
 result<bool> IsAudioDeviceMuted(const std::string& id) {
   const auto parsed = ParseDeviceID(id);
   if (!parsed) {

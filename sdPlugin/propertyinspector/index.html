@@ -1,275 +1,448 @@
 <!DOCTYPE HTML>
-<html>
+<html lang="en">
 
 <head>
-  <title>com.fredemmott.audioutputswitch PI</title>
   <meta charset="utf-8" />
-  <link rel="stylesheet" href="css/sdpi.css">
+  <title>Audio Switcher</title>
+  <!-- Layout and styling adapted from Morgan Scruggs' Audio Switcher Plus (MIT):
+       https://github.com/morganscruggs/StreamDeck-Audio_Switcher_Plus -->
   <style>
-    .platform-mac .windows-only {
-      display: none;
+    /* Self-contained: no sdpi.css, no common.js, nothing to fetch. */
+    :root {
+      --bg: #2d2d2d; --fg: #d8d8d8; --muted: #969696; --line: #3d3d3d;
+      --field: #3d3d3d; --accent: #77f;
     }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 6px 10px 10px;
+      background: var(--bg); color: var(--fg);
+      font: 9pt/1.35 "Segoe UI", Arial, sans-serif;
+    }
+    .hidden { display: none !important; }
 
+    details {
+      border: 1px solid var(--line); border-radius: 5px;
+      margin-bottom: 4px; background: #333;
+    }
+    details[open] { background: #313131; }
+    summary {
+      cursor: pointer; padding: 5px 10px; font-weight: 600;
+      letter-spacing: .04em; text-transform: uppercase; font-size: 8pt;
+      color: #bfbfbf; user-select: none; list-style: none;
+    }
+    summary::-webkit-details-marker { display: none; }
+    summary::before { content: "\25B8  "; color: var(--muted); }
+    details[open] > summary::before { content: "\25BE  "; }
+    details[open] > summary { border-bottom: 1px solid var(--line); }
+    .body { padding: 6px 10px 4px; }
+
+    .row { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+    .row > label:first-child {
+      flex: 0 0 82px; text-align: right; color: var(--muted); font-size: 8.5pt;
+    }
+    .row > .ctl { flex: 1 1 auto; min-width: 0; display: flex; gap: 6px; align-items: center; }
+    .group { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; }
+
+    select {
+      background: var(--field); color: var(--fg); border: 1px solid #4a4a4a;
+      border-radius: 4px; padding: 2px 6px; font: inherit; width: 100%; min-width: 0;
+    }
+    select:focus, input:focus { outline: 1px solid var(--accent); }
+
+    /* Segmented choice: the radio stays in the DOM, the label is the button */
+    .seg { display: flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+    .seg input { display: none; }
+    .seg label {
+      background: #333; color: var(--muted); padding: 2px 12px; font-size: 8.5pt;
+      cursor: pointer; user-select: none; border-left: 1px solid var(--line);
+    }
+    .seg label:first-of-type { border-left: 0; }
+    .seg input:checked + label { background: #46617f; color: #eaf2fb; }
+
+    .check { display: flex; align-items: flex-start; gap: 6px; margin-bottom: 3px; }
+    .check input { accent-color: var(--accent); margin-top: 2px; }
+    .check label { cursor: pointer; }
+
+    /* Explanations only show with "Show help text" (a global setting) */
+    .hint { display: none; color: var(--muted); font-size: 8pt; margin: -1px 0 5px 90px; }
+    .hint.check-hint { margin-left: 19px; }
+    body.show-help .hint { display: block; }
+    .help-toggle { margin-top: 6px; }
+
+    /* The chosen device in full; the <select> only fits the start of a name */
+    .card {
+      margin: 0 0 4px; padding: 4px 8px; border-radius: 4px;
+      background: #2a2a2a; border: 1px solid var(--line);
+    }
+    .card-heading { color: var(--muted); font-size: 8pt; margin-bottom: 2px; }
+    details.sub { margin-bottom: 5px; background: #2d2d2d; }
+    details.sub[open] { background: #2d2d2d; }
+    details.sub > summary {
+      padding: 3px 8px; font-weight: normal; text-transform: none; letter-spacing: 0;
+      font-size: 8.5pt; color: var(--muted);
+    }
+    details.sub > .body { padding: 4px 8px 0; }
+    .card .name { color: #e4e4e4; font-size: 8.5pt; font-weight: 600; overflow-wrap: anywhere; }
+    /* minmax(0, ...) lets long IDs wrap instead of widening the page */
+    .card dl { margin: 2px 0 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1px 8px; }
+    .card dt { color: var(--muted); font-size: 8pt; white-space: nowrap; }
+    .card dd { margin: 0; font-size: 8pt; color: #cfcfcf; overflow-wrap: anywhere; }
+    .card dd.mono { font-family: Consolas, "Courier New", monospace; font-size: 7.5pt; color: #b9c9d8; user-select: text; }
+    .card .empty { color: var(--muted); font-size: 8pt; }
+    .pill { display: inline-block; border-radius: 3px; padding: 0 5px; font-size: 7.5pt; font-weight: 600; }
+    .pill.on { background: #2e5e3a; color: #cfe9d5; }
+    .pill.warn { background: #5a4a1a; color: #f0d78a; }
+    .pill.off { background: #4a4a4a; color: #b0b0b0; }
+    .pill.err { background: #5e2e2e; color: #e9cfcf; }
+
+    footer {
+      margin-top: 6px; padding-top: 5px; border-top: 1px solid var(--line);
+      text-align: center; color: var(--muted); font-size: 7.5pt;
+    }
   </style>
 </head>
 
 <body>
-  <div class="sdpi-wrapper hidden" id="mainWrapper">
-    <div type="radio" class="sdpi-item">
-      <div class="sdpi-item-label">Direction</div>
-      <div class="sdpi-item-value">
-        <span class="sdpi-item-child">
-          <input id="input" type="radio" name="direction" value="input" onchange="updateDirection();" />
-          <label for="input" class="sdpi-item-label"><span></span>Input</label>
-        </span>
-        <span class="sdpi-item-child">
-          <input id="output" type="radio" name="direction" value="output" onchange="updateDirection();" />
-          <label for="output" class="sdpi-item-label"><span></span>Output</label>
-        </span>
+  <div class="hidden" id="mainWrapper">
+
+    <details open>
+      <summary>Behavior</summary>
+      <div class="body">
+        <div class="row">
+          <label>Direction</label>
+          <div class="ctl">
+            <div class="seg">
+              <input id="output" type="radio" name="direction" value="output" onchange="updateDirection();" />
+              <label for="output">Output</label>
+              <input id="input" type="radio" name="direction" value="input" onchange="updateDirection();" />
+              <label for="input">Input</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="row windows-only">
+          <label>Role</label>
+          <div class="ctl">
+            <div class="seg">
+              <input id="defaultRole" type="radio" name="role" value="default" onchange="saveSettings();" />
+              <label for="defaultRole">Default</label>
+              <input id="communicationRole" type="radio" name="role" value="communication" onchange="saveSettings();" />
+              <label for="communicationRole">Communications</label>
+              <input id="allRole" type="radio" name="role" value="all" onchange="saveSettings();" />
+              <label for="allRole">All</label>
+            </div>
+          </div>
+        </div>
+        <div class="hint windows-only">Default is what Windows plays or records with. Communications is what calling apps such as Discord or Teams use. All sets both.</div>
+
+        <div class="row">
+          <label>Matching</label>
+          <div class="ctl">
+            <div class="seg">
+              <input id="exactMatch" type="radio" name="matchStrategy" value="ID" onchange="saveSettings();" />
+              <label for="exactMatch">Exact</label>
+              <input id="fuzzyMatch" type="radio" name="matchStrategy" value="Fuzzy" onchange="saveSettings();" />
+              <label for="fuzzyMatch">Fuzzy</label>
+            </div>
+          </div>
+        </div>
+        <div class="hint">Both follow a device that Windows gives a new ID, e.g. a monitor on a different port after a reboot. Fuzzy also falls back to any connected device with the same name.</div>
       </div>
-    </div>
-    <div type="radio" class="sdpi-item windows-only">
-      <div class="sdpi-item-label">Role</div>
-      <div class="sdpi-item-value">
-        <span class="sdpi-item-child">
-          <input id="defaultRole" type="radio" name="role" value="default" onchange="saveSettings();" />
-          <label for="defaultRole" class="sdpi-item-label"><span></span>Default</label>
-        </span>
-        <span class="sdpi-item-child">
-          <input id="communicationRole" type="radio" name="role" value="communication" onchange="saveSettings();" />
-          <label for="communicationRole" class="sdpi-item-label"><span></span>Communications</label>
-        </span>
+    </details>
+
+    <details open>
+      <summary id="devicesSummary">Devices</summary>
+      <div class="body">
+        <details class="sub" id="deviceDetails" ontoggle="updateDeviceDetailsOpen();">
+          <summary>Device details</summary>
+          <div class="body">
+            <div class="card-heading" id="primaryDeviceInfoHeading">Primary</div>
+            <div class="card" id="primaryDeviceInfo"></div>
+            <div id="secondaryDeviceInfoDiv">
+              <div class="card-heading">Secondary</div>
+              <div class="card" id="secondaryDeviceInfo"></div>
+            </div>
+          </div>
+        </details>
+
+        <div class="row">
+          <label id="primaryDeviceLabel" for="primaryDevice">Primary</label>
+          <div class="ctl"><select id="primaryDevice" onchange="saveSettings();"></select></div>
+        </div>
+        <div class="row" id="secondaryDeviceDiv">
+          <label for="secondaryDevice">Secondary</label>
+          <div class="ctl"><select id="secondaryDevice" onchange="saveSettings();"></select></div>
+        </div>
+
+        <div class="group">
+          <div class="check">
+            <input id="hideUnavailable" type="checkbox" onchange="updateDeviceLists(); saveSettings();" />
+            <label for="hideUnavailable">Hide disabled and unplugged devices</label>
+          </div>
+          <div class="hint check-hint">The selected devices are always listed.</div>
+          <div class="check">
+            <input id="hideDeviceType" type="checkbox" onchange="updateDeviceLists(); saveSettings();" />
+            <label for="hideDeviceType">Hide device type</label>
+          </div>
+          <div class="hint check-hint">List devices by their interface name only, e.g. "USB Audio" instead of "Speakers (USB Audio)". Not useful for monitors, which all share their graphics card's interface name.</div>
+        </div>
       </div>
+    </details>
+
+    <div class="check help-toggle">
+      <input id="showHelp" type="checkbox" onchange="updateShowHelp();" />
+      <label for="showHelp">Show help text</label>
     </div>
-    <div type="select" class="sdpi-item" id="primaryDeviceDiv">
-      <div class="sdpi-item-label">Primary</div>
-      <select class="sdpi-item-value select" id="primaryDevice" onchange="saveSettings();">
-      </select>
-    </div>
-    <div type="select" class="sdpi-item" id="secondaryDeviceDiv">
-      <div class="sdpi-item-label">Secondary</div>
-      <select class="sdpi-item-value select" id="secondaryDevice" onchange="saveSettings();">
-      </select>
-    </div>
-    <div type="select" class="sdpi-item">
-      <div class="sdpi-item-label">Device matching</div>
-      <select class="sdpi-item-value select" id="matchStrategy" onchange="saveSettings();">
-        <option value="ID">Exact</option>
-        <option value="Fuzzy">Fuzzy</option>
-      </select>
-    </div>
+
+    <footer><span id="footer">Audio Switcher</span></footer>
   </div>
 
-  <script src="common.js"></script>
   <script>
+    var ws, piUUID, actionInfo, isSetAction, inputDevices, outputDevices, settings;
+    var globalSettings = {};
 
-    /** Step 1: Subscribe to the 'connected' event
-     * and call your own initialization method.
-     * The connected - event is emitted, when StreamDeck
-     * has established a connection.
-     * The 'connected' event carries a JSON object containing
-     * necessary information about the connection and the
-     * inital data.
-     */
-    var uuid,
-      actionInfo,
-      inputDevices,
-      outputDevices,
-      settings,
-      ctx;
+    const STATE_SORT = {
+      connected: 0,
+      device_present_no_connection: 1,
+      device_not_present: 2,
+      device_disabled: 3,
+    };
+    const STATE_SUFFIX = {
+      connected: "",
+      device_present_no_connection: " (unplugged)",
+      device_not_present: " (not present)",
+      device_disabled: " (disabled)",
+    };
+    const STATE_PILL = {
+      connected: ["connected", "on"],
+      device_present_no_connection: ["unplugged", "warn"],
+      device_not_present: ["not present", "off"],
+      device_disabled: ["disabled", "err"],
+    };
 
-    $SD.on('connected', (jsonObj) => connected(jsonObj));
-    $SD.on('sendToPropertyInspector', (jsonObj) => receivedDataFromPlugin(jsonObj));
+    function send(event, payload) {
+      const message = { event, context: piUUID, payload };
+      if (event === "sendToPlugin") message.action = actionInfo;
+      ws.send(JSON.stringify(message));
+    }
 
-    function receivedDataFromPlugin(jsonObj) {
-      const payload = jsonObj['payload'];
-      if (payload['event'] !== "getDeviceList") {
+    // Windows renames "Foo" to "2- Foo", also inside "Speakers (2- Foo)"
+    function stripNumberPrefix(name) {
+      return name.replace(/(^|\()[0-9]+- /, '$1');
+    }
+
+    function currentDevices() {
+      return document.getElementById('input').checked ? inputDevices : outputDevices;
+    }
+
+    function savedId(slot) {
+      const device = settings[slot];
+      return (typeof device == 'object' && device) ? device.id : device;
+    }
+
+    function updateDeviceLists() {
+      fillDeviceList('primary');
+      fillDeviceList('secondary');
+    }
+
+    function fillDeviceList(slot) {
+      const selector = document.getElementById(`${slot}Device`);
+      const devices = currentDevices();
+      const selectedId = savedId(slot);
+      const savedIds = [savedId('primary'), savedId('secondary')];
+      const hideUnavailable = document.getElementById('hideUnavailable').checked;
+      const hideDeviceType = document.getElementById('hideDeviceType').checked;
+
+      selector.replaceChildren();
+
+      const sortedIds = Object.keys(devices).sort((aId, bId) => {
+        const a = devices[aId], b = devices[bId];
+        return (STATE_SORT[a.state] - STATE_SORT[b.state])
+          || a.displayName.localeCompare(b.displayName);
+      });
+
+      for (const id of sortedIds) {
+        const device = devices[id];
+        const available = device.state === "connected"
+          || (!hideUnavailable && device.state === "device_present_no_connection");
+        // The configured devices stay listed, even if gone, so they can't be lost by accident
+        if (!available && !savedIds.includes(id)) continue;
+
+        const name = hideDeviceType && device.interfaceName ? device.interfaceName : device.displayName;
+        const option = document.createElement("option");
+        option.value = id;
+        option.label = stripNumberPrefix(name) + STATE_SUFFIX[device.state];
+        option.selected = id === selectedId;
+        selector.appendChild(option);
+      }
+
+      // A configured device Windows no longer knows at all, labelled as saved
+      for (const other of ['primary', 'secondary']) {
+        const id = savedId(other);
+        if (!id || selector.querySelector(`option[value="${CSS.escape(id)}"]`)) continue;
+        const option = document.createElement("option");
+        option.value = id;
+        option.label = settings[`${other}Label`] || id;
+        option.selected = id === selectedId;
+        selector.appendChild(option);
+      }
+    }
+
+    function renderDeviceInfo(elementId, device, fallbackLabel) {
+      const card = document.getElementById(elementId);
+      card.replaceChildren();
+
+      if (!device || typeof device != 'object') {
+        const empty = document.createElement("div");
+        empty.className = "empty";
+        empty.textContent = fallbackLabel ? `${fallbackLabel} - not known to Windows` : "No device selected";
+        card.appendChild(empty);
         return;
       }
-      // The plugin may have moved the device to a new endpoint ID since this
-      // inspector was opened; prefer its up-to-date settings.
-      if (payload['settings']) {
-        settings = payload['settings'];
-      }
 
-      const isInput = settings.direction == "input";
-      document.getElementById('input').checked = isInput;
-      document.getElementById('output').checked = !isInput;
+      const name = document.createElement("div");
+      name.className = "name";
+      name.textContent = device.displayName;
+      card.appendChild(name);
 
-      const isCommunication = settings.role == "communication";
-      document.getElementById('communicationRole').checked = isCommunication;
-      document.getElementById('defaultRole').checked = !isCommunication;
+      const list = document.createElement("dl");
+      const addRow = (label, value, className) => {
+        const term = document.createElement("dt");
+        term.textContent = label;
+        const detail = document.createElement("dd");
+        if (typeof value === "string") detail.textContent = value;
+        else detail.appendChild(value);
+        if (className) detail.className = className;
+        list.append(term, detail);
+      };
+      addRow("endpoint", device.endpointName || "");
+      addRow("interface", device.interfaceName || "");
+      const [stateLabel, pillClass] = STATE_PILL[device.state] || [device.state, "off"];
+      const pill = document.createElement("span");
+      pill.className = `pill ${pillClass}`;
+      pill.textContent = stateLabel;
+      addRow("state", pill);
+      addRow("id", device.id, "mono");
+      if (device.containerID) addRow("container", device.containerID, "mono");
+      card.appendChild(list);
+    }
 
-      const matchStrategy = settings.matchStrategy || "ID";
-      for (const child of document.getElementById('matchStrategy').children) {
-        if (child.value == matchStrategy) {
-          child.setAttribute("selected", "selected");
-        } else {
-          child.removeAttribute("selected");
-        }
-      }
+    function updateDirection() {
+      updateDeviceLists();
+      saveSettings();
+    }
 
-      inputDevices = payload['inputDevices'];
-      outputDevices = payload['outputDevices'];
+    function receivedDataFromPlugin(payload) {
+      if (payload.event !== "getDeviceList") return;
+      // The plugin may have moved a device to a new endpoint ID since this
+      // inspector opened; its settings are the current ones.
+      if (payload.settings) settings = payload.settings;
 
-      updateDeviceLists(isInput ? inputDevices : outputDevices);
+      const isInput = settings.direction === "input";
+      document.getElementById(isInput ? 'input' : 'output').checked = true;
+      const role = ["communication", "all"].includes(settings.role) ? settings.role : "default";
+      document.getElementById({ default: 'defaultRole', communication: 'communicationRole', all: 'allRole' }[role]).checked = true;
+      document.getElementById(settings.matchStrategy === "Fuzzy" ? 'fuzzyMatch' : 'exactMatch').checked = true;
+      document.getElementById('hideUnavailable').checked = settings.hideUnavailable !== false;
+      document.getElementById('hideDeviceType').checked = settings.hideDeviceType === true;
+
+      inputDevices = payload.inputDevices;
+      outputDevices = payload.outputDevices;
+      updateDeviceLists();
       document.getElementById('mainWrapper').classList.remove('hidden');
       saveSettings();
     }
 
-    function updateDeviceLists(devices) {
-      const primarySelector = document.getElementById('primaryDevice');
-      const secondarySelector = document.getElementById('secondaryDevice');
-
-      const primary = settings['primary'];
-      const primaryId = (typeof primary == 'object') ? primary.id : settings['primary'];
-      const secondary = settings['secondary'];
-      const secondaryId = (typeof secondary == 'object') ? secondary.id : settings['secondary'];
-
-      const state_sort = {
-        "connected": 0,
-        "device_present_no_connection": 1,
-        "device_not_present": 2,
-        "device_disabled": 3,
-      };
-
-      while (primarySelector.firstChild) {
-        primarySelector.removeChild(primarySelector.firstChild);
-        secondarySelector.removeChild(secondarySelector.firstChild);
-      }
-
-      const sortedIds = Object.keys(devices).sort((a_id, b_id) => {
-        const a = devices[a_id];
-        const b = devices[b_id];
-
-        if (state_sort[a.state] < state_sort[b.state]) {
-          return -1;
-        }
-        if (state_sort[a.state] > state_sort[b.state]) {
-          return 1;
-        }
-        if (a.displayName < b.displayName) {
-          return -1;
-        }
-        if (a.displayName > b.displayName) {
-          return 1;
-        }
-        return 0;
-      });
-
-      sortedIds.forEach(deviceId => {
-        const device = devices[deviceId];
-
-        const isPrimary = (deviceId === primaryId);
-        const isSecondary = (deviceId === secondaryId);
-
-        if (device.state !== "connected" && device.state !== "device_present_no_connection" && !(isPrimary || isSecondary)) {
-          return;
-        }
-
-        const displayName = device.displayName + {
-          "connected": "",
-          "device_present_no_connection": " (unplugged)",
-          "device_not_present": " (not present)",
-          "device_disabled": " (disabled)"
-        }[device.state];
-
-        const primaryOption = document.createElement("option");
-        primaryOption.setAttribute("value", deviceId);
-        primaryOption.setAttribute("label", displayName);
-        const secondaryOption = primaryOption.cloneNode();
-
-        if (isPrimary) {
-          primaryOption.setAttribute("selected", true);
-        }
-        if (isSecondary) {
-          secondaryOption.setAttribute("selected", true);
-        }
-
-        primarySelector.appendChild(primaryOption);
-        secondarySelector.appendChild(secondaryOption);
-      });
-      if (primaryId && !primarySelector.querySelector(`option[value="${primaryId}"]`)) {
-        const opt = document.createElement("option");
-        opt.setAttribute("value", primaryId);
-        opt.setAttribute("selected", "selected");
-        opt.setAttribute("label", settings["primaryLabel"]);
-        primarySelector.appendChild(opt);
-        const cloned = opt.cloneNode();
-        if (primaryId != secondaryId) {
-          cloned.removeAttribute('selected');
-        }
-        secondarySelector.appendChild(cloned);
-      }
-      if (secondaryId && primaryId != secondaryId && !secondarySelector.querySelector(`option[value="${secondaryId}"]`)) {
-        const opt = document.createElement("option");
-        opt.setAttribute("value", secondaryId);
-        opt.setAttribute("selected", "selected");
-        opt.setAttribute("label", settings["secondaryLabel"]);
-        secondarySelector.appendChild(opt);
-        const cloned = opt.cloneNode();
-        cloned.removeAttribute('selected');
-        primarySelector.appendChild(cloned);
-      }
-
-    }
-
-    function updateDirection() {
-      if (document.getElementById('input').checked) {
-        updateDeviceLists(inputDevices);
-      } else {
-        updateDeviceLists(outputDevices);
-      }
-      saveSettings();
-    }
-
-    function connected(jsonObj) {
-      uuid = jsonObj.uuid;
-      actionInfo = jsonObj.actionInfo.action;
-      ctx = jsonObj.actionInfo.context;
-      settings = jsonObj.actionInfo.payload.settings;
-      const platform = jsonObj.applicationInfo.application.platform;
-      document.getElementById('mainWrapper').classList.add(`platform-${platform}`);
-
-      if (actionInfo == "com.fredemmott.audiooutputswitch.set") {
-        document.querySelector('#primaryDeviceDiv .sdpi-item-label').innerText = 'Device';
-        document.getElementById('secondaryDeviceDiv').style.display = 'none';
-      }
-
-      // request settings and list of devices
-      $SD.api.sendToPlugin(uuid, actionInfo, { event: "getDeviceList" });
-    };
-
     function saveSettings() {
-      const isInput = document.getElementById('input').checked;
-      const devices = isInput ? inputDevices : outputDevices;
-      const primaryId = document.getElementById('primaryDevice').value;
-      const secondaryId = document.getElementById('secondaryDevice').value;
-      // A saved device that Windows no longer lists is not in `devices`; keep
-      // the saved details instead of wiping them on every inspector open.
-      const deviceOrSaved = (id, saved) => {
-        if (devices[id]) {
-          return devices[id];
-        }
-        const savedId = (typeof saved == 'object' && saved) ? saved.id : saved;
-        return (id && id === savedId) ? saved : undefined;
+      const devices = currentDevices();
+      // A configured device Windows no longer lists keeps its saved details
+      // instead of being wiped.
+      const deviceFor = (slot) => {
+        const id = document.getElementById(`${slot}Device`).value;
+        if (devices[id]) return devices[id];
+        return id && id === savedId(slot) ? settings[slot] : undefined;
       };
-      const labelFor = (selector, id) => {
-        const option = document.querySelector(`${selector} option[value="${id}"]`);
-        return option ? option.label : undefined;
+      const labelFor = (slot) => {
+        const select = document.getElementById(`${slot}Device`);
+        return select.selectedOptions[0]?.label;
       };
-      settings.primary = deviceOrSaved(primaryId, settings.primary);
-      settings.primaryLabel = labelFor('#primaryDevice', primaryId);
-      settings.secondary = deviceOrSaved(secondaryId, settings.secondary);
-      settings.secondaryLabel = labelFor('#secondaryDevice', secondaryId);
-      settings.direction = isInput ? 'input' : 'output';
-      settings.role = document.getElementById('defaultRole').checked ? 'default' : 'communication';
-      settings.matchStrategy = document.getElementById('matchStrategy').value;
-      console.log(settings);
-      $SD.api.setSettings(uuid, settings);
-    }
-  </script>
 
+      settings.primary = deviceFor('primary');
+      settings.primaryLabel = labelFor('primary');
+      settings.secondary = deviceFor('secondary');
+      settings.secondaryLabel = labelFor('secondary');
+      settings.direction = document.getElementById('input').checked ? 'input' : 'output';
+      settings.role = document.querySelector('input[name="role"]:checked')?.value || 'default';
+      settings.matchStrategy = document.getElementById('fuzzyMatch').checked ? 'Fuzzy' : 'ID';
+      settings.hideUnavailable = document.getElementById('hideUnavailable').checked;
+      settings.hideDeviceType = document.getElementById('hideDeviceType').checked;
+
+      document.getElementById('primaryDevice').title = settings.primaryLabel || '';
+      document.getElementById('secondaryDevice').title = settings.secondaryLabel || '';
+      renderDeviceInfo('primaryDeviceInfo', settings.primary, settings.primaryLabel);
+      renderDeviceInfo('secondaryDeviceInfo', settings.secondary, settings.secondaryLabel);
+      send("setSettings", settings);
+    }
+
+    function setupForAction(platform) {
+      document.body.classList.add(`platform-${platform}`);
+      if (platform === 'mac') {
+        for (const element of document.querySelectorAll('.windows-only')) element.classList.add('hidden');
+      }
+      document.getElementById('secondaryDeviceDiv').classList.toggle('hidden', isSetAction);
+      document.getElementById('secondaryDeviceInfoDiv').classList.toggle('hidden', isSetAction);
+      document.getElementById('primaryDeviceInfoHeading').classList.toggle('hidden', isSetAction);
+      document.getElementById('primaryDeviceLabel').textContent = isSetAction ? 'Device' : 'Primary';
+      document.getElementById('devicesSummary').textContent = isSetAction ? 'Device' : 'Devices';
+    }
+
+    function receivedGlobalSettings(payload) {
+      globalSettings = (payload && payload.settings) || {};
+      const showHelp = globalSettings.showHelp === true;
+      document.getElementById('showHelp').checked = showHelp;
+      document.body.classList.toggle('show-help', showHelp);
+      document.getElementById('deviceDetails').open = globalSettings.deviceDetailsOpen === true;
+    }
+
+    // Remembered globally, so it applies to every key's inspector
+    function updateDeviceDetailsOpen() {
+      const open = document.getElementById('deviceDetails').open;
+      if (open === (globalSettings.deviceDetailsOpen === true)) return;
+      globalSettings.deviceDetailsOpen = open;
+      send("setGlobalSettings", globalSettings);
+    }
+
+    function updateShowHelp() {
+      const showHelp = document.getElementById('showHelp').checked;
+      document.body.classList.toggle('show-help', showHelp);
+      globalSettings.showHelp = showHelp;
+      send("setGlobalSettings", globalSettings);
+    }
+
+    window.connectElgatoStreamDeckSocket = function (port, uuid, registerEvent, inInfo, inActionInfo) {
+      piUUID = uuid;
+      const info = JSON.parse(inInfo);
+      const action = JSON.parse(inActionInfo);
+      actionInfo = action.action;
+      isSetAction = actionInfo === "com.fredemmott.audiooutputswitch.set";
+      settings = (action.payload && action.payload.settings) || {};
+      const version = info.plugin && info.plugin.version;
+      document.getElementById('footer').textContent = `Audio Switcher${version ? ` v${version}` : ''}`;
+      setupForAction(info.application && info.application.platform);
+
+      ws = new WebSocket(`ws://127.0.0.1:${port}`);
+      ws.onopen = () => {
+        ws.send(JSON.stringify({ event: registerEvent, uuid }));
+        send("getGlobalSettings");
+        send("sendToPlugin", { event: "getDeviceList" });
+      };
+      ws.onmessage = (event) => {
+        const message = JSON.parse(event.data);
+        if (message.event === "sendToPropertyInspector") receivedDataFromPlugin(message.payload || {});
+        else if (message.event === "didReceiveGlobalSettings") receivedGlobalSettings(message.payload);
+      };
+    };
+  </script>
 </body>
 
 </html>

@@ -19,7 +19,7 @@ enum class DeviceMatchStrategy {
 
 using AudioDeviceList = std::map<std::string, AudioDeviceInfo>;
 
-// Windows likes to replace "Foo" with "2- Foo"
+// Windows likes to replace "Foo" with "2- Foo", also inside "Bar (2- Foo)"
 std::string FuzzifyInterfaceName(const std::string& name);
 
 /** Find the endpoint that currently represents `saved`.
@@ -34,6 +34,10 @@ std::string FuzzifyInterfaceName(const std::string& name);
  * 2. (any strategy) a connected endpoint of the same physical device: same
  *    container ID, endpoint name, and interface name. This can tell apart two
  *    identical monitors, which name matching cannot.
+ *    If no name matches but the physical device has exactly one connected
+ *    endpoint on the same interface, that one (a renamed endpoint that
+ *    Windows re-created with its factory name). Not for onboard audio,
+ *    which shares the computer's container.
  * 3. (Fuzzy only) a connected endpoint with the same names
  * 4. the saved ID, even though it is not connected
  *

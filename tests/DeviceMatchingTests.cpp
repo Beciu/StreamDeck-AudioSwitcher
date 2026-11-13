@@ -148,6 +148,30 @@ int main() {
     "usb-new",
     DeviceMatch::SameName);
 
+  const auto renamed = List({
+    Device("monitor-old", "Living room TV", NVIDIA, NOT_PRESENT, ASUS_CONTAINER),
+    Device("monitor-new", "ASUS VG249", NVIDIA, CONNECTED, ASUS_CONTAINER),
+    Device("speakers-old", "Desk", "Realtek(R) Audio", NOT_PRESENT, PC_CONTAINER),
+    Device("spdif", "Realtek Digital Output", "Realtek(R) Audio", CONNECTED, PC_CONTAINER),
+  });
+  Expect(
+    "renamed endpoint: the device's only endpoint on that interface is used",
+    ResolveDevice(renamed.at("monitor-old"), DeviceMatchStrategy::ID, renamed),
+    "monitor-new",
+    DeviceMatch::SameName);
+  Expect(
+    "renamed endpoint: not for onboard audio sharing the computer container",
+    ResolveDevice(renamed.at("speakers-old"), DeviceMatchStrategy::ID, renamed),
+    "speakers-old",
+    DeviceMatch::SavedID);
+
+  if (FuzzifyInterfaceName("Speakers (2- USB Audio)") != "Speakers (USB Audio)") {
+    ++gFailures;
+    std::cout << "FAIL embedded number prefix is stripped\n";
+  } else {
+    std::cout << "PASS embedded number prefix is stripped\n";
+  }
+
   Expect(
     "saved state is ignored for IDs the OS no longer knows",
     ResolveDevice(

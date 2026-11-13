@@ -19,7 +19,8 @@ LICENSE file.
 #include <StreamDeckSDK/ESDConnectionManager.h>
 #include <StreamDeckSDK/ESDLogger.h>
 
-#include <chrono>
+#include <array>
+#include <thread>
 
 #ifdef _MSC_VER
 #include <objbase.h>
@@ -29,6 +30,7 @@ LICENSE file.
 
 using namespace FredEmmott::Audio;
 using json = nlohmann::json;
+using namespace std::chrono_literals;
 
 namespace {
 constexpr std::string_view SET_ACTION_ID{
@@ -37,7 +39,66 @@ constexpr std::string_view TOGGLE_ACTION_ID{
   "com.fredemmott.audiooutputswitch.toggle"};
 
 // Plugging in a device or waking monitors fires a burst of events
-constexpr auto REFRESH_DEBOUNCE = std::chrono::milliseconds(500);
+constexpr auto REFRESH_DEBOUNCE = 500ms;
+
+// Confirming a switch: poll until the new default is reported and audio has
+// moved, or give up and show whatever Windows reports.
+constexpr auto SWITCH_POLL_INTERVAL = 100ms;
+constexpr auto SWITCH_TIMEOUT = 10s;
+// Ticks the previous device must stay silent to count as "audio moved away"
+constexpr unsigned QUIET_TICKS_REQUIRED = 3;
+constexpr float SILENCE_PEAK = 0.0001f;
+constexpr unsigned TICKS_PER_PROGRESS_FRAME = 3;
+constexpr std::array<std::string_view, 3> PROGRESS_FRAMES {
+  "\xC2\xB7",// ·
+  "\xC2\xB7\xC2\xB7",
+  "\xC2\xB7\xC2\xB7\xC2\xB7",
+};
+
+long long Milliseconds(std::chrono::steady_clock::duration duration) {
+  return std::chrono::duration_cast<std::chrono::milliseconds>(duration)
+    .count();
+}
+
+class ScopedCOM {
+ public:
+  ScopedCOM() {
+#ifdef _MSC_VER
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+#endif
+  }
+  ~ScopedCOM() {
+#ifdef _MSC_VER
+    CoUninitialize();
+#endif
+  }
+};
+
+// The device the button considers active; for ALL the default device decides
+std::string GetActiveDevice(const ButtonSettings& settings) {
+  return GetDefaultAudioDeviceID(
+    settings.direction, AudioDeviceRoles(settings.role).front());
+}
+
+// Whether `deviceID` is the default for every role the button sets
+bool IsActiveForAllRoles(
+  const ButtonSettings& settings,
+  const std::string& deviceID) {
+  for (const auto role: AudioDeviceRoles(settings.role)) {
+    if (GetDefaultAudioDeviceID(settings.direction, role) != deviceID) {
+      return false;
+    }
+  }
+  return true;
+}
+
+std::string DisplayName(const AudioDeviceList& devices, const std::string& id) {
+  if (id.empty()) {
+    return "(none)";
+  }
+  const auto it = devices.find(id);
+  return it == devices.end() ? id : it->second.displayName;
+}
 
 }// namespace
 
@@ -88,10 +149,15 @@ void AudioSwitcherStreamDeckPlugin::OnDefaultDeviceChanged(
   AudioDeviceRole role,
   const std::string& device) {
   for (const auto& [context, button]: mButtons) {
-    if (
-      button.settings.direction == direction && button.settings.role == role) {
-      UpdateState(button, device);
+    if (button.settings.direction != direction) {
+      continue;
     }
+    const auto roles = AudioDeviceRoles(button.settings.role);
+    if (std::ranges::find(roles, role) == roles.end()) {
+      continue;
+    }
+    // With ALL, the default role decides, which isn't necessarily `role`
+    UpdateState(button);
   }
 }
 
@@ -105,7 +171,6 @@ void AudioSwitcherStreamDeckPlugin::ScheduleRefreshAllButtons() {
 }
 
 void AudioSwitcherStreamDeckPlugin::RefreshAllButtons() {
-  ESDDebug("Audio devices changed, refreshing {} buttons", mButtons.size());
   const auto inputs = GetAudioDeviceList(AudioDeviceDirection::INPUT);
   const auto outputs = GetAudioDeviceList(AudioDeviceDirection::OUTPUT);
   for (auto& [context, button]: mButtons) {
@@ -158,6 +223,12 @@ void AudioSwitcherStreamDeckPlugin::ResolveDevices(
     const bool backfill = resolved.match == DeviceMatch::SavedID
       && (saved.displayName.empty()
           || (saved.containerID.empty() && !current.containerID.empty()));
+    if (resolved.match == DeviceMatch::SameName && current.id != saved.id) {
+      ESDLog(
+        "Using '{}' for '{}' (name match, not saved)",
+        current.displayName,
+        saved.displayName);
+    }
     if (!(movedEndpoint || backfill)) {
       return;
     }
@@ -178,20 +249,25 @@ void AudioSwitcherStreamDeckPlugin::ResolveDevices(
 
   if (settingsChanged) {
     button.rawSettings.update(json(settings));
-    ESDDebug("Saving updated settings: {}", button.rawSettings.dump());
     mConnectionManager->SetSettings(button.rawSettings, button.context);
   }
 }
 
 void AudioSwitcherStreamDeckPlugin::UpdateState(const Button& button) {
-  UpdateState(
-    button,
-    GetDefaultAudioDeviceID(button.settings.direction, button.settings.role));
+  if (button.pending) {
+    return;
+  }
+  UpdateState(button, GetActiveDevice(button.settings));
 }
 
 void AudioSwitcherStreamDeckPlugin::UpdateState(
   const Button& button,
   const std::string& activeDevice) {
+  // A switching key keeps its old state until the switch is confirmed
+  if (button.pending) {
+    return;
+  }
+
   if (button.action == SET_ACTION_ID) {
     mConnectionManager->SetState(
       activeDevice == button.primaryID ? 0 : 1, button.context);
@@ -216,7 +292,6 @@ void AudioSwitcherStreamDeckPlugin::KeyUpForAction(
   const std::string& inContext,
   const json& inPayload,
   const std::string& inDeviceID) {
-  ESDDebug("{}: {}", __FUNCTION__, inPayload.dump());
   EnsureInitialized();
 
   const auto it = mButtons.find(inContext);
@@ -224,49 +299,219 @@ void AudioSwitcherStreamDeckPlugin::KeyUpForAction(
     return;
   }
   auto& button = it->second;
+  if (button.pending) {
+    ESDLog("Key pressed while still switching, ignoring");
+    return;
+  }
+
   ApplySettings(button, inPayload.at("settings"));
   // Always re-resolve: endpoints may have changed since the last event
-  ResolveDevices(button);
+  const auto devices = GetAudioDeviceList(button.settings.direction);
+  ResolveDevices(button, devices);
 
   const auto& settings = button.settings;
-  const auto activeDevice
-    = GetDefaultAudioDeviceID(settings.direction, settings.role);
-  // Decide from the real default device rather than the button's displayed
-  // state, which the Stream Deck flips on every press and can be stale.
-  const auto deviceID
+  const auto activeDevice = GetActiveDevice(settings);
+  // Decide from the real default device rather than the key's displayed
+  // state, which may be stale.
+  const auto target
     = (inAction == SET_ACTION_ID || activeDevice != button.primaryID)
     ? button.primaryID
     : button.secondaryID;
 
-  if (deviceID.empty()) {
-    ESDDebug("Doing nothing, no device ID");
+  ESDLog(
+    "Key pressed: active '{}', target '{}'",
+    DisplayName(devices, activeDevice),
+    DisplayName(devices, target));
+
+  if (target.empty()) {
     UpdateState(button, activeDevice);
     return;
   }
 
-  if (deviceID == activeDevice) {
-    ESDDebug("Already set, nothing to do");
-    // Undo the Stream Deck's automatic state change
+  if (IsActiveForAllRoles(settings, target)) {
     UpdateState(button, activeDevice);
     return;
   }
 
-  if (GetAudioDeviceState(deviceID) != AudioDeviceState::CONNECTED) {
-    ESDLog("Device {} is not connected", deviceID);
+  if (GetAudioDeviceState(target) != AudioDeviceState::CONNECTED) {
+    ESDLog("'{}' is not connected", DisplayName(devices, target));
     UpdateState(button, activeDevice);
     mConnectionManager->ShowAlertForContext(inContext);
     return;
   }
 
-  ESDDebug("Setting device to {}", deviceID);
-  SetDefaultAudioDeviceID(settings.direction, settings.role, deviceID);
+  StartSwitch(button, target, activeDevice, DisplayName(devices, target));
+}
 
-  const auto newActiveDevice
-    = GetDefaultAudioDeviceID(settings.direction, settings.role);
-  UpdateState(button, newActiveDevice);
-  if (newActiveDevice != deviceID) {
-    ESDLog("Failed to set default device to {}", deviceID);
-    mConnectionManager->ShowAlertForContext(inContext);
+void AudioSwitcherStreamDeckPlugin::StartSwitch(
+  Button& button,
+  const std::string& target,
+  const std::string& previous,
+  const std::string& targetName) {
+  const auto switchID = ++mNextSwitchID;
+  button.pending = PendingSwitch {
+    .id = switchID,
+    .target = target,
+    .previous = previous,
+    .targetName = targetName,
+    .start = Clock::now(),
+  };
+  mConnectionManager->SetTitle(
+    std::string {PROGRESS_FRAMES.front()},
+    button.context,
+    kESDSDKTarget_HardwareAndSoftware);
+
+  // Setting the default device can block for a while, e.g. while a monitor's
+  // audio wakes up; keep it off the plugin thread so the key stays animated.
+  std::thread(
+    [this,
+     context = button.context,
+     switchID,
+     direction = button.settings.direction,
+     roles = AudioDeviceRoles(button.settings.role),
+     target]() {
+      ScopedCOM com;
+      const auto start = Clock::now();
+      for (const auto role: roles) {
+        SetDefaultAudioDeviceID(direction, role, target);
+      }
+      const auto duration = Clock::now() - start;
+      PostToPluginThread([this, context, switchID, duration]() {
+        if (auto button = FindSwitchingButton(context, switchID)) {
+          button->pending->requestDuration = duration;
+        }
+      });
+    })
+    .detach();
+
+  ScheduleSwitchTick(button.context, switchID);
+}
+
+AudioSwitcherStreamDeckPlugin::Button*
+AudioSwitcherStreamDeckPlugin::FindSwitchingButton(
+  const std::string& context,
+  uint64_t switchID) {
+  const auto it = mButtons.find(context);
+  if (
+    it == mButtons.end() || !it->second.pending
+    || it->second.pending->id != switchID) {
+    return nullptr;
+  }
+  return &it->second;
+}
+
+void AudioSwitcherStreamDeckPlugin::ScheduleSwitchTick(
+  const std::string& context,
+  uint64_t switchID) {
+  auto timer
+    = std::make_shared<asio::steady_timer>(*mAsioContext, SWITCH_POLL_INTERVAL);
+  timer->async_wait(
+    [this, timer, context, switchID](const asio::error_code& ec) {
+      if (!ec) {
+        OnSwitchTick(context, switchID);
+      }
+    });
+}
+
+void AudioSwitcherStreamDeckPlugin::OnSwitchTick(
+  const std::string& context,
+  uint64_t switchID) {
+  auto button = FindSwitchingButton(context, switchID);
+  if (!button) {
+    return;
+  }
+  auto& pending = *button->pending;
+  const auto elapsed = Clock::now() - pending.start;
+
+  ++pending.ticks;
+  if (pending.ticks % TICKS_PER_PROGRESS_FRAME == 0) {
+    const auto frame
+      = (pending.ticks / TICKS_PER_PROGRESS_FRAME) % PROGRESS_FRAMES.size();
+    mConnectionManager->SetTitle(
+      std::string {PROGRESS_FRAMES[frame]},
+      context,
+      kESDSDKTarget_HardwareAndSoftware);
+  }
+
+  if (pending.requestDuration) {
+    const bool defaultSet = IsActiveForAllRoles(button->settings, pending.target);
+    if (defaultSet && !pending.defaultConfirmedAfter) {
+      pending.defaultConfirmedAfter = elapsed;
+    }
+
+    const auto targetPeak = GetAudioDevicePeak(pending.target);
+    if (targetPeak.has_value() && *targetPeak > SILENCE_PEAK) {
+      pending.audioArrived = true;
+    }
+    const auto previousPeak = pending.previous.empty()
+      ? result<float> {unexpect, Error::DEVICE_NOT_AVAILABLE}
+      : GetAudioDevicePeak(pending.previous);
+    if (!previousPeak.has_value() || *previousPeak <= SILENCE_PEAK) {
+      ++pending.previousQuietTicks;
+    } else {
+      pending.previousQuietTicks = 0;
+      pending.maxPreviousPeak = std::max(pending.maxPreviousPeak, *previousPeak);
+    }
+
+    // Without level meters (e.g. macOS), the reported default has to do
+    const bool audioMoved = !targetPeak.has_value() || pending.audioArrived
+      || pending.previousQuietTicks >= QUIET_TICKS_REQUIRED;
+    if (defaultSet && audioMoved) {
+      FinishSwitch(*button, false);
+      return;
+    }
+  }
+
+  if (elapsed >= SWITCH_TIMEOUT) {
+    FinishSwitch(*button, true);
+    return;
+  }
+  ScheduleSwitchTick(context, switchID);
+}
+
+void AudioSwitcherStreamDeckPlugin::FinishSwitch(Button& button, bool timedOut) {
+  const auto pending = std::move(*button.pending);
+  button.pending.reset();
+
+  const auto total = Milliseconds(Clock::now() - pending.start);
+  const auto request = pending.requestDuration
+    ? std::to_string(Milliseconds(*pending.requestDuration)) + "ms"
+    : std::string {"still running"};
+  const auto defaultAfter = pending.defaultConfirmedAfter
+    ? std::to_string(Milliseconds(*pending.defaultConfirmedAfter)) + "ms"
+    : std::string {"never"};
+  const char* audio = pending.audioArrived ? "playing on new device"
+    : pending.previousQuietTicks >= QUIET_TICKS_REQUIRED
+    ? "previous device quiet"
+    : "still playing on previous device";
+
+  if (timedOut) {
+    ESDLog(
+      "Switch to '{}' NOT confirmed after {}ms: Windows call {}, default "
+      "reported after {}, audio {} (peak {:.3f})",
+      pending.targetName,
+      total,
+      request,
+      defaultAfter,
+      audio,
+      pending.maxPreviousPeak);
+  } else {
+    ESDLog(
+      "Switched to '{}' in {}ms: Windows call {}, default reported after {}, "
+      "audio {}",
+      pending.targetName,
+      total,
+      request,
+      defaultAfter,
+      audio);
+  }
+
+  mConnectionManager->SetTitle(
+    "", button.context, kESDSDKTarget_HardwareAndSoftware);
+  const auto active = GetActiveDevice(button.settings);
+  UpdateState(button, active);
+  if (!IsActiveForAllRoles(button.settings, pending.target)) {
+    mConnectionManager->ShowAlertForContext(button.context);
   }
 }
 
@@ -278,7 +523,10 @@ void AudioSwitcherStreamDeckPlugin::WillAppearForAction(
   EnsureInitialized();
 
   auto& button = mButtons[inContext];
+  // Settings can change while a switch is running; let it finish
+  auto pending = std::move(button.pending);
   button = {.action = inAction, .context = inContext};
+  button.pending = std::move(pending);
 
   if (!inPayload.contains("settings")) {
     return;
@@ -310,8 +558,6 @@ void AudioSwitcherStreamDeckPlugin::SendToPlugin(
   const json& inPayload,
   const std::string& inDeviceID) {
   const auto event = EPLJSONUtils::GetStringByName(inPayload, "event");
-  ESDDebug("Received event {}", event);
-
   if (event != "getDeviceList") {
     return;
   }

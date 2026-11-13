@@ -40,6 +40,11 @@ void dump_devices(AudioDeviceDirection dir) {
         continue;
     }
 
+    const auto peak = GetAudioDevicePeak(id);
+    if (peak.has_value()) {
+      cout << "\tPeak:\n\t\t" << *peak << endl;
+    }
+
     const auto volumeRange = GetDeviceVolumeRange(id);
     if (volumeRange) {
       cout << "\tVolume steps:\n\t\t" << volumeRange->volumeSteps << endl;

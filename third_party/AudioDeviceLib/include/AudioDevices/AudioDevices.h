@@ -94,6 +94,10 @@ void SetDefaultAudioDeviceID(
   AudioDeviceRole,
   const std::string& deviceID);
 
+// Current peak level (0..1) of everything playing/recording on the device,
+// after mixing. Lets callers see where audio is actually going.
+result<float> GetAudioDevicePeak(const std::string& deviceID);
+
 result<bool> IsAudioDeviceMuted(const std::string& deviceID);
 result<void> MuteAudioDevice(const std::string& deviceID);
 result<void> UnmuteAudioDevice(const std::string& deviceID);

@@ -10,6 +10,7 @@
         }
       ],
       "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
       "Icon": "action-toggle",
       "Name": "Toggle Audio Device",
       "Tooltip": "Switch between two audio devices.",
@@ -17,6 +18,7 @@
     },
     {
       "SupportedInMultiActions": true,
+      "DisableAutomaticStates": true,
       "Icon": "action-set",
       "Name": "Set Audio Device",
       "Tooltip": "Set a specific audio device",

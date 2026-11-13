@@ -267,15 +267,57 @@ void SetDefaultAudioDeviceID(
     return;
   }
 
-  auto policyConfig = winrt::create_instance<IPolicyConfigVista>(
-    __uuidof(CPolicyConfigVistaClient));
   const auto utf16 = Utf8ToUtf16(desiredID);
-  policyConfig->SetDefaultEndpoint(utf16.c_str(), AudioDeviceRoleToERole(role));
-  if (role == AudioDeviceRole::DEFAULT) {
-    // Match the Windows sound settings, which set both console and multimedia;
-    // otherwise apps that follow eMultimedia keep playing on the old device.
-    policyConfig->SetDefaultEndpoint(utf16.c_str(), eMultimedia);
+  const auto setDefault = [&](auto& policyConfig) {
+    policyConfig->SetDefaultEndpoint(
+      utf16.c_str(), AudioDeviceRoleToERole(role));
+    if (role == AudioDeviceRole::DEFAULT) {
+      // Match the Windows sound settings, which set both console and
+      // multimedia; otherwise apps that follow eMultimedia keep playing on the
+      // old device.
+      policyConfig->SetDefaultEndpoint(utf16.c_str(), eMultimedia);
+    }
+  };
+
+  // IPolicyConfig (Windows 7+) is what EarTrumpet, SoundSwitch etc. use; the
+  // Vista interface is still present, so keep it as a fallback.
+  winrt::com_ptr<IPolicyConfig> policyConfig;
+  if (SUCCEEDED(CoCreateInstance(
+        __uuidof(CPolicyConfigClient),
+        nullptr,
+        CLSCTX_ALL,
+        __uuidof(IPolicyConfig),
+        policyConfig.put_void()))) {
+    setDefault(policyConfig);
+    return;
   }
+  winrt::com_ptr<IPolicyConfigVista> vistaPolicyConfig;
+  if (SUCCEEDED(CoCreateInstance(
+        __uuidof(CPolicyConfigVistaClient),
+        nullptr,
+        CLSCTX_ALL,
+        __uuidof(IPolicyConfigVista),
+        vistaPolicyConfig.put_void()))) {
+    setDefault(vistaPolicyConfig);
+  }
+}
+
+result<float> GetAudioDevicePeak(const std::string& deviceID) {
+  auto device = DeviceIDToDevice(deviceID);
+  if (!device) {
+    return {unexpect, device.error()};
+  }
+  winrt::com_ptr<IAudioMeterInformation> meter;
+  (*device)->Activate(
+    __uuidof(IAudioMeterInformation), CLSCTX_ALL, nullptr, meter.put_void());
+  if (!meter) {
+    return {unexpect, Error::OPERATION_UNSUPPORTED};
+  }
+  float peak = 0;
+  if (FAILED(meter->GetPeakValue(&peak))) {
+    return {unexpect, Error::UNKNOWN};
+  }
+  return peak;
 }
 
 result<bool> IsAudioDeviceMuted(const std::string& deviceID) {
@@ -518,7 +560,11 @@ class DefaultChangeCOMCallback
     const AudioDeviceDirection direction = (flow == EDataFlow::eCapture)
       ? AudioDeviceDirection::INPUT
       : AudioDeviceDirection::OUTPUT;
-    mCB(direction, role, Utf16ToUtf8(defaultDeviceID));
+    // NULL when the role has no default device left (e.g. last one removed)
+    mCB(
+      direction,
+      role,
+      defaultDeviceID ? Utf16ToUtf8(defaultDeviceID) : std::string {});
 
     return S_OK;
   };

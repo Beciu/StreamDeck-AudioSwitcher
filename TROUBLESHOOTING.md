@@ -15,6 +15,17 @@ Windows identifies audio devices by endpoint IDs, and creates a new endpoint ID 
 
 Since 3.3, the plugin also remembers the Windows *container ID* of each device, which is stable per physical device. When the saved endpoint is not connected, the plugin looks for a connected endpoint of the same physical device (same container ID and names), switches to it, and updates the button's saved settings. This works in both matching modes, and also tells apart identical devices, such as two monitors of the same model. The button's state also refreshes when devices are added or removed, or the system wakes from sleep.
 
+## The key shows dots while switching
+
+A key only changes its image once the switch is confirmed: Windows reports the new default device, and audio has actually moved - it plays on the new device, or the old device went quiet. Until then the title shows animated dots. After 10 seconds the key shows whatever Windows reports, with an alert if the default device did not change.
+
+Each key press is logged with timings to `%APPDATA%\Elgato\StreamDeck\logs\com.fredemmott.audiooutputswitch0.log`, e.g.:
+
+```
+Key pressed: active 'Headset Earphone (...)', target 'ASUS VG249 (...)'
+Switched to 'ASUS VG249 (...)' in 420ms: Windows call 35ms, default reported after 100ms, audio playing on new device
+```
+
 ## Device matching modes
 
 - **Exact**: use the saved device, or a different endpoint of the same physical device.

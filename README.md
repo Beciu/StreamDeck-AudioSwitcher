@@ -56,4 +56,4 @@ The icons in `sdPlugin/` are generated from [Font Awesome Free](https://fontawes
 python -I art/build_icons.py "C:\Program Files\Google\Chrome\Application\chrome.exe" sdPlugin
 ```
 
-The icons in the property inspector (`sdPlugin/propertyinspector/css`) come from Elgato's property inspector template.
+The property inspector's layout and styling are adapted from Morgan Scruggs' [Audio Switcher Plus](https://github.com/morganscruggs/StreamDeck-Audio_Switcher_Plus) (MIT).

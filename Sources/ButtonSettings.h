@@ -8,14 +8,25 @@
 #include <AudioDevices/AudioDevices.h>
 
 #include <nlohmann/json.hpp>
+#include <vector>
 
 #include "DeviceMatching.h"
 
 using namespace FredEmmott::Audio;
 
+// Which Windows default(s) a button sets. ALL sets both the default and the
+// communication device, so apps using either follow the switch.
+enum class ButtonRole {
+  DEFAULT,
+  COMMUNICATION,
+  ALL,
+};
+
+std::vector<AudioDeviceRole> AudioDeviceRoles(ButtonRole);
+
 struct ButtonSettings {
   AudioDeviceDirection direction = AudioDeviceDirection::INPUT;
-  AudioDeviceRole role = AudioDeviceRole::DEFAULT;
+  ButtonRole role = ButtonRole::DEFAULT;
   AudioDeviceInfo primaryDevice;
   AudioDeviceInfo secondaryDevice;
   DeviceMatchStrategy matchStrategy = DeviceMatchStrategy::ID;
