@@ -764,7 +764,11 @@ const StreamDeck = (function () {
                 websocket = null;
             };
 
-            websocket = new WebSocket('ws://localhost:' + inPort);
+            // 127.0.0.1, not 'localhost': OpenDeck's plugin socket binds
+            // 0.0.0.0, which is IPv4 only, and on Linux 'localhost' normally
+            // resolves to ::1 first - where nothing is listening. Without
+            // this the property inspector cannot load its device list.
+            websocket = new WebSocket('ws://127.0.0.1:' + inPort);
 
             websocket.onopen = function () {
                 var json = {

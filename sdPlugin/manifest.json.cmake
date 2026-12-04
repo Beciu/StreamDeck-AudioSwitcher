@@ -10,6 +10,7 @@
         }
       ],
       "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
       "Icon": "headphones",
       "Name": "Toggle Audio Device",
       "Tooltip": "Switch between two audio devices.",
@@ -17,6 +18,7 @@
     },
     {
       "SupportedInMultiActions": true,
+      "DisableAutomaticStates": true,
       "Icon": "active",
       "Name": "Set Audio Device",
       "Tooltip": "Set a specific audio device",
@@ -34,6 +36,7 @@
   "Author": "Fred Emmott",
   "CodePathMac": "sdaudioswitch",
   "CodePathWin": "sdaudioswitch.exe",
+  "CodePathLin": "sdaudioswitch-linux.py",
   "Description": "Toggle or set the active audio devices.",
   "Name": "Audio Switcher",
   "PropertyInspectorPath": "propertyinspector/index.html",
@@ -49,6 +52,10 @@
     {
       "Platform": "mac",
       "MinimumVersion": "${CMAKE_OSX_DEPLOYMENT_TARGET}"
+    },
+    {
+      "Platform": "linux",
+      "MinimumVersion": "0"
     }
   ],
   "SDKVersion": 2,
