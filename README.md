@@ -5,8 +5,9 @@ The original repository is archived. This fork is version **3.3.0**: upstream v3
 - **Linux support** for [OpenDeck](https://github.com/nekename/OpenDeck), driving PipeWire through `pactl`. It is a stdlib-only Python script (`sdPlugin/sdaudioswitch-linux.py`) that implements both actions and talks to the unchanged property inspector, so button settings are the same on every platform. Already playing streams are moved to the new device, and the button state follows the real default device.
 - **Double-press fix**: both actions declare `DisableAutomaticStates`. The plugin sets its own state, so the host advancing it as well left the button one press out of sync.
 - The property inspector connects to `ws://127.0.0.1` instead of `localhost`, because OpenDeck's socket is IPv4 only. The Windows-only "Role" option is hidden on Linux.
+- **Icons** from Font Awesome Free (CC BY 4.0) instead of the proprietary upstream images; see [License](#license).
 
-**Tested on Windows 11 and on Arch Linux with PipeWire, with no problems found.** The Windows and macOS binaries in the release are the unchanged upstream v3.2.1 builds.
+**Tested on Windows 11 and on Arch Linux with PipeWire, with no problems found.** That testing used the upstream icons; the icon swap changes image files only. The Windows and macOS binaries in the release are the unchanged upstream v3.2.1 builds.
 
 ### Linux install
 
@@ -67,6 +68,6 @@ If 'fuzzy matching' is required - or not functioning properly for you - ask your
 
 # License
 
-This project is [MIT-licensed](LICENSE), except for the image files.
+This project is [MIT-licensed](LICENSE), except for the icons.
 
-The image files are proprietary, and may not be re-used or modified.
+The upstream image files are proprietary, so this fork does not ship them. The icons in `sdPlugin/` are taken from [Medivis/StreamDeck-AudioSwitcher](https://github.com/Medivis/StreamDeck-AudioSwitcher), which generated them from [Font Awesome Free](https://fontawesome.com) 6.5.2 icons (`headphones-simple`, `display`, `volume-high`, `sliders`) by Fonticons, Inc., licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [art/fontawesome/LICENSE.txt](art/fontawesome/LICENSE.txt). They keep the upstream file names (`headphones`, `speakers`, `active`, `inactive`, `glyphicons-basic-140-adjust`), so buttons placed with an earlier version still find their images.
