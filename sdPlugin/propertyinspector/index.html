@@ -386,7 +386,8 @@
 
     function setupForAction(platform) {
       document.body.classList.add(`platform-${platform}`);
-      if (platform === 'mac') {
+      // PipeWire has no separate communications role, so Linux hides it too.
+      if (platform === 'mac' || platform === 'linux') {
         for (const element of document.querySelectorAll('.windows-only')) element.classList.add('hidden');
       }
       document.getElementById('secondaryDeviceDiv').classList.toggle('hidden', isSetAction);

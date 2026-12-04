@@ -1,3 +1,9 @@
+## Linux (OpenDeck)
+
+On Linux the plugin runs under [OpenDeck](https://github.com/nekename/OpenDeck) and drives PipeWire through `pactl`. `sdPlugin/sdaudioswitch-linux.py` is a stdlib-only Python script that implements both actions and speaks the same property-inspector protocol, so button settings are the same on every platform. Already playing streams are moved to the new device, and the button state follows the real default device. The Windows-only "Role" option is hidden on Linux.
+
+Needs `python3` and `pactl` (Arch: `sudo pacman -S --needed python libpulse pipewire-pulse`). After installing the `.streamDeckPlugin` in OpenDeck, run `./install-linux.sh` inside the installed plugin folder (usually `~/.config/opendeck/plugins/com.fredemmott.audiooutputswitch.sdPlugin`): the archive cannot carry the Unix executable bit, and without it OpenDeck fails to start the script silently.
+
 ## Description
 
 StreamDeck-AudioSwitch is a C++ plugin for the Elgato StreamDeck for setting the default audio device.
